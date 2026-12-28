@@ -1,0 +1,51 @@
+architecture-beta
+    service users(internet)[Internet Users]
+    service r53(logos:aws-route53)[Route 53]
+    service cf(logos:aws-cloudfront)[CloudFront]
+    service waf(logos:aws-waf)[AWS WAF]
+    service ssm(logos:aws-systems-manager)[SSM Session Mgr]
+    service cw(logos:aws-cloudwatch)[CloudWatch]
+    service sns(logos:aws-sns)[SNS Alerts]
+
+    group vpc(logos:aws-vpc)[Amazon VPC 10.0.0.0/16]
+
+    group pub1(logos:aws-vpc)[Public Subnet 1 - AZ1 and NACL] in vpc
+    service igw(internet)[Internet GW] in pub1
+    service nat1(server)[NAT GW 1] in pub1
+    service alb(logos:aws-elb)[ALB Layer 7] in pub1
+
+    group pub2(logos:aws-vpc)[Public Subnet 2 - AZ2 and NACL] in vpc
+    service nat2(server)[NAT GW 2] in pub2
+
+    group priv1(logos:aws-vpc)[Private Subnet 1 - AZ1 and NACL] in vpc
+    service ec2_az1(logos:aws-ec2)[EC2 ASG AZ1] in priv1
+    service rds_primary(logos:aws-rds)[RDS Primary] in priv1
+
+    group priv2(logos:aws-vpc)[Private Subnet 2 - AZ2 and NACL] in vpc
+    service ec2_az2(logos:aws-ec2)[EC2 ASG AZ2] in priv2
+    service rds_standby(logos:aws-rds)[RDS Standby] in priv2
+
+    junction j_alb in vpc
+    junction j_rds in vpc
+
+    users:R --> L:r53
+    r53:R --> L:cf
+    cf:R --> L:waf
+    waf:B --> T:alb
+
+    igw:R -- L:nat1
+    nat1:R -- L:alb
+    alb:R -- L:nat2
+
+    alb:B --> T:j_alb
+    j_alb:L --> R:ec2_az1
+    j_alb:R --> L:ec2_az2
+
+    ec2_az1:B --> T:rds_primary
+    ec2_az2:B --> T:rds_standby
+    rds_primary:R --> L:j_rds
+    j_rds:R --> L:rds_standby
+
+    ssm:L --> R:ec2_az2
+    rds_primary:B --> T:cw
+    cw:R --> L:sns
